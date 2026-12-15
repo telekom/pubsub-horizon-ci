@@ -58,9 +58,6 @@ on:
         description: "Registry push token"
         required: true
 
-permissions:
-  contents: read
-
 env:
   FULL_IMAGE: ${{ inputs.registry-host }}/${{ inputs.image-path }}/${{ inputs.component }}
 
@@ -108,7 +105,7 @@ jobs:
         id: meta
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
-            TAG=$(echo "${GITHUB_REF}" | sed 's|^refs/tags/||')
+            TAG="${GITHUB_REF#refs/tags/}"
           elif [[ "${GITHUB_REF}" == "refs/heads/main" ]]; then
             TAG="latest"
           elif [[ "${GITHUB_REF}" == refs/heads/* ]]; then
@@ -130,16 +127,14 @@ jobs:
       # --- Docker build ---
       - name: Build Docker image
         run: |
-          BUILD_ARGS=""
-          if [[ -n "${{ inputs.build-args }}" ]]; then
-            while IFS= read -r arg; do
-              [[ -n "$arg" ]] && BUILD_ARGS="${BUILD_ARGS} --build-arg ${arg}"
-            done <<< "${{ inputs.build-args }}"
-          fi
+          BUILD_ARGS=()
+          while IFS= read -r arg; do
+            [[ -n "$arg" ]] && BUILD_ARGS+=(--build-arg "$arg")
+          done <<< "${{ inputs.build-args }}"
           docker build \
             -t "${{ env.FULL_IMAGE }}:${{ steps.meta.outputs.tag }}" \
             -f "${{ inputs.dockerfile }}" \
-            ${BUILD_ARGS} .
+            "${BUILD_ARGS[@]}" .
 
       # --- Docker push ---
       - name: Push Docker image
@@ -151,12 +146,29 @@ jobs:
           echo "Pushed: ${{ env.FULL_IMAGE }}:${{ steps.meta.outputs.tag }}"
 
       # --- Trivy vulnerability scan ---
-      - name: Run Trivy vulnerability scanner
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+      - name: Submit image dependencies
+        if: github.ref == 'refs/heads/main'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ steps.push.outputs.digest != '' && format('{0}@{1}', env.FULL_IMAGE, steps.push.outputs.digest) || format('{0}:{1}', env.FULL_IMAGE, steps.meta.outputs.tag) }}
           exit-code: "0"
-          vuln-type: os
-          format: ${{ github.ref == 'refs/heads/main' && 'github' || 'table' }}
-          output: ${{ github.ref == 'refs/heads/main' && 'dependency-results.sbom.json' || '' }}
+          vuln-type: os # Library dependencies are covered by the Gradle/Go dependency graph.
+          format: github
+          output: dependency-results.sbom.json
           github-pat: ${{ secrets.GITHUB_TOKEN }}
+
+      # Warn-only for now: fixable CRITICAL/HIGH findings fail this step, but the job continues.
+      # Remove continue-on-error to make them block the build.
+      - name: Scan image
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          # Ignore findings without a vendor fix, assessed as not affected, or still under investigation.
+          TRIVY_IGNORE_STATUS: affected,under_investigation,not_affected
+        with:
+          image-ref: ${{ steps.push.outputs.digest != '' && format('{0}@{1}', env.FULL_IMAGE, steps.push.outputs.digest) || format('{0}:{1}', env.FULL_IMAGE, steps.meta.outputs.tag) }}
+          exit-code: "1"
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+          scanners: vuln
+          format: table

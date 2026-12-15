@@ -44,6 +44,8 @@ jobs:
 
   publish:
     needs: [build]
+    permissions:
+      contents: write # Trivy submits image dependencies on main
     uses: telekom/pubsub-horizon-ci/.github/workflows/docker-publish.yml@main
     with:
       component: starlight
@@ -84,6 +86,8 @@ jobs:
 
   publish:
     needs: [build]
+    permissions:
+      contents: write # Trivy submits image dependencies on main
     uses: telekom/pubsub-horizon-ci/.github/workflows/docker-publish.yml@main
     with:
       component: golaris
@@ -98,10 +102,9 @@ jobs:
 ### Trivy (container vulnerabilities)
 
 Built into `docker-publish.yml` — no extra config needed:
-- **Feature branches:** OS vulnerabilities shown as table in job log
-- **Main branch:** Results submitted to GitHub dependency graph (feeds Dependabot alerts)
-- Scans OS-level vulnerabilities only (library vulns handled by Dependabot on `go.mod`/`build.gradle`)
-- Informational — does not block builds
+- **Every push:** `Scan image` checks OS packages and libraries for CRITICAL/HIGH vulnerabilities that have a fix, and prints a table in the job log
+- **Warn-only:** findings mark the `Scan image` step as failed, but the job continues (`continue-on-error: true`)
+- **Main branch:** `Submit image dependencies` sends OS packages to the GitHub dependency graph (feeds Dependabot alerts). The caller must grant `contents: write` on the publish job, otherwise GitHub rejects it with 403
 
 ### CodeQL (SAST)
 
@@ -178,7 +181,7 @@ Reusable workflows cannot escalate permissions — the caller must provide them 
 |-----|---------------------|
 | `gradle-build` (with JaCoCo) | `contents: read`, `pull-requests: write` |
 | `codeql` | `contents: read`, `security-events: write` |
-| `docker-publish` | `contents: read` |
+| `docker-publish` | `contents: write` (Trivy dependency submission on `main`) |
 | `go-test`, `golangci-lint`, `reuse-compliance` | `contents: read` (default) |
 
 ## Components
