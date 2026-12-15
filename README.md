@@ -101,10 +101,11 @@ jobs:
 
 ### Trivy (container vulnerabilities)
 
-Built into `docker-publish.yml` — no extra config needed:
-- **Every push:** `Scan image` checks OS packages and libraries for CRITICAL/HIGH vulnerabilities that have a fix, and prints a table in the job log
-- **Warn-only:** findings mark the `Scan image` step as failed, but the job continues (`continue-on-error: true`)
-- **Main branch:** `Submit image dependencies` sends OS packages to the GitHub dependency graph (feeds Dependabot alerts). The caller must grant `contents: write` on the publish job, otherwise GitHub rejects it with 403
+Built into `docker-publish.yml`, two steps:
+
+- **`Scan image`** runs on every image `docker-publish` builds (branches, tags, `main`). It checks OS packages and libraries for CRITICAL/HIGH vulnerabilities that have a fix and prints a table in the job log. Findings without a vendor fix, assessed as not affected, or still under investigation are ignored (`TRIVY_IGNORE_STATUS`).
+- **Warn-only for now:** findings mark `Scan image` as failed, but the job and the workflow stay green (`continue-on-error: true`). Removing that line makes findings block the build for every caller.
+- **`Submit image dependencies`** runs on `main` only. It sends the image's OS packages to the GitHub dependency graph (feeds Dependabot alerts). The caller must grant `contents: write` on the publish job (see usage examples). Without it GitHub answers `403 Resource not accessible by integration`, and the step still shows green.
 
 ### CodeQL (SAST)
 
@@ -120,6 +121,8 @@ Caller adds `codeql.yml` job with the target language(s):
 ```
 
 Results appear in GitHub Security > Code scanning alerts.
+
+Alternative without a workflow job: enable CodeQL **default setup** in the repository settings (Settings > Code security), as Vortex does.
 
 ### Platform-level (automatic, no config)
 
@@ -142,6 +145,7 @@ artifactory.devops.telekom.de/tardis-oci-local/tardis/components/horizon/<compon
 | Tag `3.1.0` | `3.1.0` |
 | Branch `main` | `latest` |
 | Branch `feat/xyz` | `feat-xyz` |
+| Any other ref | `sha-<first 8 chars of commit>` |
 
 Tag format matches GitLab's `CI_COMMIT_REF_SLUG` (lowercase, `/` and `.` → `-`, max 63 chars).
 
