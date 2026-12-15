@@ -157,13 +157,15 @@ jobs:
           output: dependency-results.sbom.json
           github-pat: ${{ secrets.GITHUB_TOKEN }}
 
-      # Warn-only for now: fixable CRITICAL/HIGH findings fail this step, but the job continues.
+      # Warn-only for now: CRITICAL/HIGH findings fail this step, but the job continues.
       # Remove continue-on-error to make them block the build.
       - name: Scan image
         continue-on-error: true
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         env:
-          # Ignore findings without a vendor fix, assessed as not affected, or still under investigation.
+          # Same filter as gateway-jumper: ignore findings with no vendor fix yet (affected), not affected,
+          # or still under investigation. end_of_life, will_not_fix and fix_deferred stay visible, because
+          # no fix will arrive and the package has to be replaced.
           TRIVY_IGNORE_STATUS: affected,under_investigation,not_affected
         with:
           image-ref: ${{ steps.push.outputs.digest != '' && format('{0}@{1}', env.FULL_IMAGE, steps.push.outputs.digest) || format('{0}:{1}', env.FULL_IMAGE, steps.meta.outputs.tag) }}

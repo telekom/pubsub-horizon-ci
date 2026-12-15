@@ -103,7 +103,7 @@ jobs:
 
 Built into `docker-publish.yml`, two steps:
 
-- **`Scan image`** runs on every image `docker-publish` builds (branches, tags, `main`). It checks OS packages and libraries for CRITICAL/HIGH vulnerabilities that have a fix and prints a table in the job log. Findings without a vendor fix, assessed as not affected, or still under investigation are ignored (`TRIVY_IGNORE_STATUS`).
+- **`Scan image`** runs on every image `docker-publish` builds (branches, tags, `main`). It checks OS packages and libraries for CRITICAL/HIGH vulnerabilities and prints a table in the job log. `TRIVY_IGNORE_STATUS` ignores findings with no vendor fix yet (`affected`), `not_affected` and `under_investigation`. Findings marked `end_of_life`, `will_not_fix` or `fix_deferred` stay visible on purpose: no fix will arrive, so the package has to be replaced.
 - **Warn-only for now:** findings mark `Scan image` as failed, but the job and the workflow stay green (`continue-on-error: true`). Removing that line makes findings block the build for every caller.
 - **`Submit image dependencies`** runs on `main` only. It sends the image's OS packages to the GitHub dependency graph (feeds Dependabot alerts). The caller must grant `contents: write` on the publish job (see usage examples). Without it GitHub answers `403 Resource not accessible by integration`, and the step still shows green.
 
